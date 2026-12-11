@@ -193,19 +193,24 @@
     sessionStorage.removeItem(TOKEN_KEY);
     stopPolling();
     gate.hidden = false;
-    gateErr.textContent = quiet ? "로그인이 만료됐어요. 다시 로그인해 주세요." : "";
+    gateErr.textContent = quiet ? EXPIRED_MSG : "";
     renderLoginButton();
   }
+
+  const CONFIG_ERR = "config.js 의 RELAY_BASE / GOOGLE_CLIENT_ID 를 먼저 채워 주세요.";
+  const EXPIRED_MSG = "로그인이 만료됐어요. 다시 로그인해 주세요.";
 
   function renderLoginButton() {
     const holder = $("gbtn");
     holder.innerHTML = "";
     if (!window.google || !CFG.GOOGLE_CLIENT_ID) {
-      gateErr.textContent = "config.js 의 RELAY_BASE / GOOGLE_CLIENT_ID 를 먼저 채워 주세요.";
+      gateErr.textContent = CONFIG_ERR;
       return;
     }
     google.accounts.id.initialize({ client_id: CFG.GOOGLE_CLIENT_ID, callback: onCredential });
     google.accounts.id.renderButton(holder, { theme: "filled_black", size: "large", text: "signin_with", locale: "ko" });
+    // 버튼이 정상 렌더됐으면 남아 있던 설정 안내 문구를 지운다(만료 안내는 그대로 둔다).
+    if (gateErr.textContent === CONFIG_ERR) gateErr.textContent = "";
   }
 
   async function onCredential(resp) {
