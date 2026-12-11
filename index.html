@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AI 비서실</title>
+<script src="config.js"></script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root{
+    --bg:#f2f2f2; --card:#ffffff; --ink:#161616; --muted:#6c6c6c;
+    --me:#ffee00; --pickle:#d6f5e3; --muse:#e6deff; --pill:#e4e4e4; --line:#e0e0e0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+    display:flex; justify-content:center;
+  }
+  .app{width:100%; max-width:560px; height:100dvh; display:flex; flex-direction:column; background:var(--bg)}
+  header{
+    display:flex; align-items:center; gap:8px; padding:12px 14px; background:#111; color:#fff;
+  }
+  header h1{font-size:15px; margin:0; font-weight:700; letter-spacing:-0.2px}
+  header .who{font-size:11px; color:#b9b9b9; margin-left:auto; max-width:45%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  header button{
+    background:none; border:1px solid #444; color:#ddd; font-size:11px; border-radius:8px; padding:5px 8px; cursor:pointer
+  }
+  nav{display:flex; background:#fff; border-bottom:1px solid var(--line)}
+  nav button{
+    flex:1; background:none; border:0; padding:12px 0; font-size:13px; color:var(--muted); font-weight:600; cursor:pointer;
+    border-bottom:2px solid transparent
+  }
+  nav button[aria-selected="true"]{color:#111; border-bottom-color:#111}
+  main{flex:1; overflow-y:auto; padding:14px 12px 8px; display:flex; flex-direction:column; gap:10px}
+  .row{display:flex; gap:8px; align-items:flex-end}
+  .row.me{justify-content:flex-end}
+  .avatar{
+    width:28px;height:28px;border-radius:9px;display:grid;place-items:center;font-size:11px;font-weight:700;flex:0 0 auto
+  }
+  .avatar.pickle{background:#111;color:#d6f5e3}
+  .avatar.muse{background:#4b2ea8;color:#fff}
+  .bubble{max-width:78%; padding:10px 12px; border-radius:14px; font-size:13.5px; line-height:1.5; white-space:pre-wrap; word-break:break-word}
+  .bubble.me{background:var(--me); border-bottom-right-radius:4px}
+  .bubble.pickle{background:var(--pickle); border-bottom-left-radius:4px}
+  .bubble.muse{background:var(--muse); border-bottom-left-radius:4px}
+  .who-line{font-size:11px; color:var(--muted); margin:0 0 3px 2px; display:flex; gap:6px; align-items:center}
+  .badge{font-size:10px; background:#111; color:#fff; border-radius:6px; padding:1px 5px}
+  .pill{
+    align-self:center; max-width:88%; background:var(--pill); color:#3a3a3a; font-size:11.5px;
+    padding:6px 12px; border-radius:999px; text-align:center; cursor:pointer; line-height:1.4
+  }
+  .pill .more{display:none; white-space:pre-wrap; text-align:left; margin-top:6px; color:#222}
+  .pill.open .more{display:block}
+  .empty{margin:auto; text-align:center; color:var(--muted); font-size:12.5px; line-height:1.7}
+  footer{padding:10px 12px 14px; background:#fff; border-top:1px solid var(--line)}
+  .modes{display:flex; gap:6px; margin-bottom:8px; align-items:center; flex-wrap:wrap}
+  .modes .seg{display:flex; background:#eee; border-radius:10px; padding:2px}
+  .modes .seg button{
+    border:0;background:none;font-size:12px;padding:6px 10px;border-radius:8px;color:#555;cursor:pointer;font-weight:600
+  }
+  .modes .seg button[aria-pressed="true"]{background:#111;color:#fff}
+  .turns{display:flex; gap:6px; opacity:.35; pointer-events:none}
+  .turns.on{opacity:1; pointer-events:auto}
+  .turns button{
+    border:1px solid #ddd;background:#fff;font-size:11.5px;padding:5px 9px;border-radius:999px;cursor:pointer;color:#555
+  }
+  .turns button[aria-pressed="true"]{border-color:#111;color:#111;font-weight:700}
+  .inputbox{display:flex; gap:8px; align-items:flex-end}
+  textarea{
+    flex:1; resize:none; min-height:42px; max-height:120px; padding:11px 12px; font-size:13.5px; line-height:1.4;
+    border:1px solid #ddd; border-radius:12px; font-family:inherit; background:#fafafa
+  }
+  textarea:focus{outline:2px solid #111; outline-offset:1px; background:#fff}
+  .send{border:0; background:#111; color:#fff; font-weight:700; font-size:13px; padding:12px 15px; border-radius:12px; cursor:pointer}
+  .send:disabled{opacity:.4}
+  .hint{font-size:10.5px; color:#8a8a8a; margin-top:6px}
+  /* 로그인 */
+  .gate{position:fixed; inset:0; background:rgba(10,10,10,.72); display:grid; place-items:center; padding:20px; z-index:20}
+  .gate[hidden]{display:none}
+  .gate .box{background:#fff; border-radius:18px; padding:26px 22px; width:100%; max-width:360px; text-align:center}
+  .gate h2{margin:0 0 6px; font-size:17px}
+  .gate p{margin:0 0 18px; font-size:12.5px; color:#666; line-height:1.6}
+  .gate .err{color:#c02020; font-size:11.5px; margin-top:12px; min-height:16px}
+  #gbtn{display:flex; justify-content:center}
+  @media (max-width:400px){
+    .bubble{max-width:84%; font-size:13px}
+    header h1{font-size:14px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>AI 비서실</h1>
+    <span class="who" id="who"></span>
+    <button id="logout" type="button">로그아웃</button>
+  </header>
+
+  <nav>
+    <button id="tab-room" type="button" role="tab" aria-selected="true">비서실 지시</button>
+    <button id="tab-chat" type="button" role="tab" aria-selected="false">에이전트 채팅방</button>
+  </nav>
+
+  <main id="feed">
+    <div class="empty" id="empty">아직 대화가 없어요.<br>아래에 지시를 적고 보내면 피클이 답해요.</div>
+  </main>
+
+  <footer>
+    <div class="modes">
+      <div class="seg">
+        <button id="m-once" type="button" aria-pressed="true">1회 질문</button>
+        <button id="m-meet" type="button" aria-pressed="false">자동 회의</button>
+      </div>
+      <div class="turns" id="turns">
+        <button type="button" data-turns="4" aria-pressed="true">4턴</button>
+        <button type="button" data-turns="6" aria-pressed="false">6턴</button>
+        <button type="button" data-turns="8" aria-pressed="false">8턴</button>
+      </div>
+    </div>
+    <div class="inputbox">
+      <textarea id="msg" rows="1" placeholder="비서실에 지시할 내용을 적어 주세요"></textarea>
+      <button class="send" id="send" type="button">보내기</button>
+    </div>
+    <div class="hint" id="hint">1회 질문 · 전송 후 피클이 확인하는 대로 답이 와요(최대 5분)</div>
+  </footer>
+</div>
+
+<div class="gate" id="gate" hidden>
+  <div class="box">
+    <h2>AI 비서실</h2>
+    <p>허용된 Google 계정으로만 들어올 수 있어요.<br>로그인 정보는 이 탭에만 임시로 보관됩니다.</p>
+    <div id="gbtn"></div>
+    <div class="err" id="gateErr"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const CFG = window.AI_OFFICE_CONFIG || {};
+  const API = (CFG.RELAY_BASE || "").replace(/\/$/, "");
+  const TOKEN_KEY = "ai_office_token";
+  const SENT_KEY = "ai_office_sent";
+  const MODE_KEY = "ai_office_mode";
+  const TURNS_KEY = "ai_office_turns";
+
+  const $ = (id) => document.getElementById(id);
+  const feedEl = $("feed");
+  const emptyEl = $("empty");
+  const msgEl = $("msg");
+  const sendBtn = $("send");
+  const hintEl = $("hint");
+  const gate = $("gate");
+  const gateErr = $("gateErr");
+  const whoEl = $("who");
+
+  let mode = sessionStorage.getItem(MODE_KEY) === "meeting" ? "meeting" : "once";
+  let turns = Number(sessionStorage.getItem(TURNS_KEY) || 4);
+  let timer = null;
+  let busy = false;
+
+  const token = () => sessionStorage.getItem(TOKEN_KEY) || "";
+  const labels = { pickle: "피클", "agent-room": "메타 뮤즈" };
+
+  function sentLog() {
+    try { return JSON.parse(sessionStorage.getItem(SENT_KEY) || "[]"); } catch { return []; }
+  }
+  function pushSent(text, turnsUsed, itemId) {
+    const log = sentLog();
+    log.push({ text, turns: turnsUsed, at: new Date().toISOString(), id: itemId || null });
+    sessionStorage.setItem(SENT_KEY, JSON.stringify(log.slice(-50)));
+  }
+
+  async function api(path, opts = {}) {
+    const res = await fetch(API + path, {
+      ...opts,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token() ? { Authorization: "Bearer " + token() } : {}),
+        ...(opts.headers || {}),
+      },
+    });
+    if (res.status === 401) { logout(true); throw new Error("login_required"); }
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(res.status + " " + body.slice(0, 200));
+    }
+    return res.json();
+  }
+
+  function logout(quiet) {
+    sessionStorage.removeItem(TOKEN_KEY);
+    stopPolling();
+    gate.hidden = false;
+    gateErr.textContent = quiet ? "로그인이 만료됐어요. 다시 로그인해 주세요." : "";
+    renderLoginButton();
+  }
+
+  function renderLoginButton() {
+    const holder = $("gbtn");
+    holder.innerHTML = "";
+    if (!window.google || !CFG.GOOGLE_CLIENT_ID) {
+      gateErr.textContent = "config.js 의 RELAY_BASE / GOOGLE_CLIENT_ID 를 먼저 채워 주세요.";
+      return;
+    }
+    google.accounts.id.initialize({ client_id: CFG.GOOGLE_CLIENT_ID, callback: onCredential });
+    google.accounts.id.renderButton(holder, { theme: "filled_black", size: "large", text: "signin_with", locale: "ko" });
+  }
+
+  async function onCredential(resp) {
+    gateErr.textContent = "";
+    try {
+      const out = await api("/api/auth/google", {
+        method: "POST",
+        body: JSON.stringify({ id_token: resp.credential }),
+      });
+      sessionStorage.setItem(TOKEN_KEY, out.token);
+      whoEl.textContent = out.email;
+      gate.hidden = true;
+      await refresh();
+      startPolling();
+    } catch (err) {
+      gateErr.textContent = "이 계정으로는 들어올 수 없어요. (" + err.message + ")";
+    }
+  }
+
+  function fmtTime(iso) {
+    try {
+      return new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+    } catch { return ""; }
+  }
+
+  function bubble(source, text, when, turnInfo) {
+    const row = document.createElement("div");
+    row.className = "row";
+    const av = document.createElement("div");
+    av.className = "avatar " + (source === "pickle" ? "pickle" : "muse");
+    av.textContent = source === "pickle" ? "피" : "뮤";
+    const wrap = document.createElement("div");
+    const who = document.createElement("div");
+    who.className = "who-line";
+    const name = document.createElement("span");
+    name.textContent = labels[source] || source;
+    who.appendChild(name);
+    if (turnInfo) {
+      const b = document.createElement("span");
+      b.className = "badge";
+      b.textContent = "회의 " + turnInfo;
+      who.appendChild(b);
+    }
+    if (when) {
+      const t = document.createElement("span");
+      t.textContent = fmtTime(when);
+      who.appendChild(t);
+    }
+    const bub = document.createElement("div");
+    bub.className = "bubble " + (source === "pickle" ? "pickle" : "muse");
+    bub.textContent = text;
+    wrap.appendChild(who);
+    wrap.appendChild(bub);
+    row.appendChild(av);
+    row.appendChild(wrap);
+    feedEl.appendChild(row);
+  }
+
+  function myBubble(text, when, turnsUsed) {
+    const row = document.createElement("div");
+    row.className = "row me";
+    const wrap = document.createElement("div");
+    if (turnsUsed > 1) {
+      const who = document.createElement("div");
+      who.className = "who-line";
+      who.style.justifyContent = "flex-end";
+      const b = document.createElement("span");
+      b.className = "badge";
+      b.textContent = "자동 회의 " + turnsUsed + "턴";
+      who.appendChild(b);
+      wrap.appendChild(who);
+    }
+    const bub = document.createElement("div");
+    bub.className = "bubble me";
+    bub.textContent = text;
+    wrap.appendChild(bub);
+    row.appendChild(wrap);
+    feedEl.appendChild(row);
+  }
+
+  function pill(item) {
+    const el = document.createElement("div");
+    el.className = "pill";
+    const head = document.createElement("span");
+    const label = item.status === "pending"
+      ? "회의 " + item.turn_index + "/" + item.max_turns + " · " + (labels[item.source] || item.source) + "에게 전달 중"
+      : "회의 " + item.turn_index + "/" + item.max_turns + " · " + (labels[item.source] || item.source) + " 질문";
+    head.textContent = label;
+    const more = document.createElement("div");
+    more.className = "more";
+    more.textContent = item.message;
+    el.appendChild(head);
+    el.appendChild(more);
+    el.addEventListener("click", () => el.classList.toggle("open"));
+    feedEl.appendChild(el);
+  }
+
+  function render(items) {
+    feedEl.innerHTML = "";
+    const log = sentLog();
+    const byId = new Map(log.filter((e) => e.id).map((e) => [e.id, e]));
+    const used = new Set();
+
+    for (const item of items) {
+      const mine = item.turn_index <= 1 ? byId.get(item.id) : null;
+      if (mine) {
+        used.add(item.id);
+        myBubble(mine.text, mine.at, mine.turns);
+      }
+      if (item.turn_index > 1) pill(item);
+      bubble(
+        item.source,
+        item.status === "done" ? item.reply : "… 답변 대기 중",
+        item.replied_at || item.created_at,
+        item.max_turns > 1 ? item.turn_index + "/" + item.max_turns : null
+      );
+    }
+    // 아직 응답 항목이 만들어지지 않은 내 지시
+    for (const entry of log) {
+      if (entry.id && used.has(entry.id)) continue;
+      if (entry.id && items.some((i) => i.id === entry.id)) continue;
+      myBubble(entry.text, entry.at, entry.turns);
+    }
+    if (!items.length && !log.length) {
+      feedEl.appendChild(emptyEl);
+    }
+  }
+
+  async function refresh() {
+    if (!token()) return;
+    try {
+      const out = await api("/api/agent-chat/feed?limit=80");
+      render(out.items || []);
+    } catch (err) {
+      if (err.message !== "login_required") hintEl.textContent = "불러오기 실패: " + err.message;
+    }
+  }
+
+  async function send() {
+    const text = msgEl.value.trim();
+    if (!text || busy) return;
+    busy = true;
+    sendBtn.disabled = true;
+    const turnsUsed = mode === "meeting" ? turns : 1;
+    try {
+      const out = await api("/api/chat/send", {
+        method: "POST",
+        body: JSON.stringify({ message: text, meeting_turns: turnsUsed }),
+      });
+      pushSent(text, turnsUsed, out.item && out.item.id);
+      msgEl.value = "";
+      autosize();
+      await refresh();
+      feedEl.scrollTop = feedEl.scrollHeight;
+      hintEl.textContent = turnsUsed > 1
+        ? "자동 회의 " + turnsUsed + "턴 시작 · 피클/뮤즈가 번갈아 답해요"
+        : (out.item ? "전달 완료 · 피클 확인 후 답이 와요(최대 5분)" : "전달 완료");
+    } catch (err) {
+      hintEl.textContent = "전송 실패: " + err.message;
+    } finally {
+      busy = false;
+      sendBtn.disabled = false;
+    }
+  }
+
+  function startPolling() {
+    stopPolling();
+    refresh();
+    timer = setInterval(refresh, document.querySelector("#tab-chat").getAttribute("aria-selected") === "true" ? 28000 : 25000);
+  }
+  function stopPolling() { if (timer) { clearInterval(timer); timer = null; } }
+
+  function setMode(next) {
+    mode = next;
+    sessionStorage.setItem(MODE_KEY, next);
+    $("m-once").setAttribute("aria-pressed", String(next === "once"));
+    $("m-meet").setAttribute("aria-pressed", String(next === "meeting"));
+    $("turns").classList.toggle("on", next === "meeting");
+    hintEl.textContent = next === "meeting"
+      ? "자동 회의 · " + turns + "턴 (피클/뮤즈 번갈아) · 시작 후 최대 5분 간격"
+      : "1회 질문 · 전송 후 피클이 확인하는 대로 답이 와요(최대 5분)";
+  }
+
+  function setTurns(n) {
+    turns = n;
+    sessionStorage.setItem(TURNS_KEY, String(n));
+    document.querySelectorAll("#turns button").forEach((b) => {
+      b.setAttribute("aria-pressed", String(Number(b.dataset.turns) === n));
+    });
+    if (mode === "meeting") setMode("meeting");
+  }
+
+  function autosize() {
+    msgEl.style.height = "auto";
+    msgEl.style.height = Math.min(msgEl.scrollHeight, 120) + "px";
+  }
+
+  // 이벤트
+  $("tab-room").addEventListener("click", () => switchTab("room"));
+  $("tab-chat").addEventListener("click", () => switchTab("chat"));
+  $("m-once").addEventListener("click", () => setMode("once"));
+  $("m-meet").addEventListener("click", () => setMode("meeting"));
+  document.querySelectorAll("#turns button").forEach((b) =>
+    b.addEventListener("click", () => setTurns(Number(b.dataset.turns)))
+  );
+  sendBtn.addEventListener("click", send);
+  msgEl.addEventListener("input", autosize);
+  msgEl.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); }
+  });
+  $("logout").addEventListener("click", () => logout(false));
+
+  function switchTab(which) {
+    $("tab-room").setAttribute("aria-selected", String(which === "room"));
+    $("tab-chat").setAttribute("aria-selected", String(which === "chat"));
+    startPolling();
+  }
+
+  // 시작
+  setTurns(Number.isFinite(turns) ? turns : 4);
+  setMode(mode);
+  if (token()) {
+    gate.hidden = true;
+    refresh();
+    startPolling();
+  } else {
+    gate.hidden = false;
+    renderLoginButton();
+  }
+  // GIS 스크립트가 늦게 로드되는 경우
+  window.addEventListener("load", () => { if (!token()) renderLoginButton(); });
+})();
+</script>
+</body>
+</html>
